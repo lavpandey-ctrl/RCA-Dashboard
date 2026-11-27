@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpsPulse CRM • Daily Cluster Operations & Auto-RCA Dashboard</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load html2canvas for 2x High-DPI PNG Snapshot Export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- Load Inter Font for Enterprise CRM Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            crm: {
+              bg: '#f1f5f9',
+              card: '#ffffff',
+              border: '#e2e8f0',
+              ink: '#0f172a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .crm-transition {
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    /* Remove number input spinner arrows for cleaner compact CRM inputs */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    /* Subtle scrollbar for responsive tables */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Non-Intrusive Toast Notification Banner -->
+  <div id="crm-toast" data-html2canvas-ignore="true" class="fixed bottom-4 left-4 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0">
+    <div class="flex items-center gap-2.5 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-slate-700">
+      <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+      <span id="crm-toast-msg">Action completed.</span>
+    </div>
+  </div>
+
+  <!-- Subtle Floating Exit Snapshot Mode Button (Bottom-Right Corner) -->
+  <button
+    id="exit-snapshot-btn"
+    data-html2canvas-ignore="true"
+    onclick="toggleSnapshotMode(false)"
+    class="fixed bottom-4 right-4 z-50 hidden items-center gap-2 bg-slate-900/90 hover:bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-full shadow-lg border border-slate-700 backdrop-blur-xs cursor-pointer crm-transition"
+    title="Exit Snapshot Mode and restore CRM controls"
+  >
+    <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+    </svg>
+    <span>Exit Snapshot Mode</span>
+  </button>
+
+  <!-- 1. TOP CONTROL & EXPORT BAR (Outside Snapshot Capture Frame) -->
+  <header id="top-control-bar" class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      
+      <!-- Brand Title & Input Studio Toggle -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-xs shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+        </div>
+        <div>
+          <span class="text-sm font-bold tracking-tight text-slate-900">OpsPulse CRM &bull; Daily RCA Generator</span>
+          <p class="text-[11px] text-slate-500 hidden md:block">Live Daily Funnel Diagnostics &amp; Snapshot Reporting</p>
+        </div>
+
+        <button
+          id="toggle-studio-btn"
+          onclick="toggleInputStudio()"
+          class="ml-1 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 crm-transition cursor-pointer"
+          title="Expand or collapse daily number inputs"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          <span id="toggle-studio-label">Edit Daily Numbers</span>
+        </button>
+      </div>
+
+      <!-- View Filter Tabs -->
+      <div class="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200" role="tablist" aria-label="Cluster View Filter">
+        <button
+          id="tab-all"
+          onclick="setClusterFilter('all')"
+          class="filter-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-2xs crm-transition cursor-pointer"
+        >
+          All Clusters (Comparison)
+        </button>
+        <button
+          id="tab-amravati"
+          onclick="setClusterFilter('amravati')"
+          class="filter-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 crm-transition cursor-pointer"
+        >
+          Amravati Only
+        </button>
+        <button
+          id="tab-ahmedabad"
+          onclick="setClusterFilter('ahmedabad')"
+          class="filter-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 crm-transition cursor-pointer"
+        >
+          Ahmedabad Only
+        </button>
+      </div>
+
+      <!-- Quick Actions: Snapshot Mode, Download PNG, Copy Text RCA -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button
+          id="snapshot-mode-btn"
+          onclick="toggleSnapshotMode(true)"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-2xs crm-transition cursor-pointer"
+          title="Hide toolbar and input panel for a clean OS screenshot"
+        >
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+          <span>Snapshot Mode</span>
+        </button>
+
+        <button
+          id="copy-text-btn"
+          onclick="copyTextRCA()"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-2xs crm-transition cursor-pointer"
+          title="Copy formatted summary & RCA text to clipboard"
+        >
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+          </svg>
+          <span id="copy-btn-label">Copy Text RCA</span>
+        </button>
+
+        <button
+          id="download-png-btn"
+          onclick="exportDashboardPNG()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs crm-transition cursor-pointer"
+          title="Download 2x high-resolution PNG of the report canvas"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span id="download-btn-label">Download PNG Snapshot</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE CONTAINER -->
+  <div id="workspace-container" class="max-w-[1440px] mx-auto px-3 sm:px-5 py-3.5 space-y-3.5">
+
+    <!-- 2. INTERACTIVE DAILY NUMBERS INPUT STUDIO (Collapsible Panel Above Report) -->
+    <section id="input-studio-panel" aria-label="Interactive Daily Numbers Input Studio" class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden crm-transition">
+      
+      <!-- Global Settings & Presets Bar -->
+      <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Report Date -->
+          <div class="flex items-center gap-1.5">
+            <label for="input-report-date" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Report Date:</label>
+            <input
+              type="date"
+              id="input-report-date"
+              value="2026-11-26"
+              onchange="handleDateChange(this.value)"
+              class="text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums"
+            />
+          </div>
+
+          <!-- Shift / Plan Mode Selector -->
+          <div class="flex items-center gap-1.5">
+            <label for="input-plan-mode" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Shift Plan:</label>
+            <select
+              id="input-plan-mode"
+              onchange="handlePlanModeChange(this.value)"
+              class="text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="weekday">Weekday Plan (Amravati: 22 MS / 20 MD | Ahmedabad: 26 MS / 21 MD)</option>
+              <option value="weekend">Weekend Plan (Amravati: 27 MS / 25 MD | Ahmedabad: 28 MS / 22 MD)</option>
+              <option value="custom">Custom Plan (Editable Targets Below)</option>
+            </select>
+          </div>
+
+          <!-- Tomorrow (D+1) Shift Selector -->
+          <div class="flex items-center gap-1.5">
+            <label for="input-d1-shift" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Tomorrow (D+1):</label>
+            <select
+              id="input-d1-shift"
+              onchange="handleD1ShiftChange(this.value)"
+              class="text-xs font-semibold text-indigo-700 bg-indigo-50/70 border border-indigo-200 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="weekday">Weekday (22 / 26 MS)</option>
+              <option value="weekend">Weekend (27 / 28 MS)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Quick Preset Buttons -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">Presets:</span>
+          <button
+            onclick="applyPreset('baseline')"
+            class="px-2 py-1 rounded-md text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 crm-transition cursor-pointer"
+          >
+            Load Latest Baseline
+          </button>
+          <button
+            onclick="applyPreset('weekday')"
+            class="px-2 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 crm-transition cursor-pointer"
+          >
+            Load Weekday Target
+          </button>
+          <button
+            onclick="applyPreset('weekend')"
+            class="px-2 py-1 rounded-md text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 crm-transition cursor-pointer"
+          >
+            Load Weekend Target
+          </button>
+          <button
+            onclick="applyPreset('zero')"
+            class="px-2 py-1 rounded-md text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 crm-transition cursor-pointer"
+          >
+            Clear / Zero
+          </button>
+        </div>
+      </div>
+
+      <!-- Side-by-Side Cluster Input Cards -->
+      <div class="p-3.5 grid grid-cols-1 lg:grid-cols-2 gap-3.5 bg-white">
+        
+        <!-- AMRAVATI INPUT CARD -->
+        <div class="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Amravati Cluster Inputs</h3>
+            </div>
+            <span id="amr-input-target-hint" class="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 tabular-nums">
+              Plan Target: 22 MS / 20 MD
+            </span>
+          </div>
+
+          <!-- 7 Numeric Metric Inputs -->
+          <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
+            <div>
+              <label for="amr-slots" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">Slots Recv</label>
+              <input type="number" min="0" id="amr-slots" oninput="handleClusterInput('amravati')" class="w-full text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="amr-ms" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">MS Fulfil</label>
+              <input type="number" min="0" id="amr-ms" oninput="handleClusterInput('amravati')" class="w-full text-xs font-bold text-indigo-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="amr-md-planned" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">MD Plan</label>
+              <input type="number" min="0" id="amr-md-planned" oninput="handleClusterInput('amravati')" class="w-full text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="amr-md-done" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">MD Done</label>
+              <input type="number" min="0" id="amr-md-done" oninput="handleClusterInput('amravati')" class="w-full text-xs font-bold text-emerald-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="amr-not-marked" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">Not Marked</label>
+              <input type="number" min="0" id="amr-not-marked" oninput="handleClusterInput('amravati')" class="w-full text-xs font-bold text-amber-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div>
+              <label for="amr-cx-issue" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">CX Issue</label>
+              <input type="number" min="0" id="amr-cx-issue" oninput="handleClusterInput('amravati')" class="w-full text-xs font-bold text-purple-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-500" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label for="amr-d1-ms" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">MS D+1</label>
+              <input type="number" min="0" id="amr-d1-ms" oninput="handleClusterInput('amravati')" class="w-full text-xs font-bold text-blue-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+
+          <!-- Custom Plan Targets (Revealed only when Custom Plan is selected) -->
+          <div id="amr-custom-targets-row" class="hidden grid-cols-2 gap-2 pt-1 border-t border-slate-200/80">
+            <div class="flex items-center justify-between bg-white border border-indigo-200 rounded-md px-2.5 py-1">
+              <label for="amr-custom-target-ms" class="text-[11px] font-semibold text-indigo-800">Custom Target MS:</label>
+              <input type="number" min="0" id="amr-custom-target-ms" oninput="handleClusterInput('amravati')" class="w-16 text-xs font-bold text-right text-indigo-900 bg-indigo-50/50 border border-indigo-200 rounded px-1.5 py-0.5 tabular-nums focus:outline-none" />
+            </div>
+            <div class="flex items-center justify-between bg-white border border-emerald-200 rounded-md px-2.5 py-1">
+              <label for="amr-custom-target-md" class="text-[11px] font-semibold text-emerald-800">Custom Target MD:</label>
+              <input type="number" min="0" id="amr-custom-target-md" oninput="handleClusterInput('amravati')" class="w-16 text-xs font-bold text-right text-emerald-900 bg-emerald-50/50 border border-emerald-200 rounded px-1.5 py-0.5 tabular-nums focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Optional Custom Field Note -->
+          <div class="flex items-center gap-2">
+            <label for="amr-note" class="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">Field Note:</label>
+            <input
+              type="text"
+              id="amr-note"
+              oninput="handleClusterInput('amravati')"
+              placeholder="Optional ground context (e.g., LRMs short on RTMs due to D-1 spillover)..."
+              class="w-full text-xs text-slate-700 bg-white border border-slate-300 rounded-md px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+        </div>
+
+        <!-- AHMEDABAD INPUT CARD -->
+        <div class="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Ahmedabad Cluster Inputs</h3>
+            </div>
+            <span id="amd-input-target-hint" class="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-100 tabular-nums">
+              Plan Target: 26 MS / 21 MD
+            </span>
+          </div>
+
+          <!-- 7 Numeric Metric Inputs -->
+          <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
+            <div>
+              <label for="amd-slots" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">Slots Recv</label>
+              <input type="number" min="0" id="amd-slots" oninput="handleClusterInput('ahmedabad')" class="w-full text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="amd-ms" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">MS Fulfil</label>
+              <input type="number" min="0" id="amd-ms" oninput="handleClusterInput('ahmedabad')" class="w-full text-xs font-bold text-indigo-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="amd-md-planned" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">MD Plan</label>
+              <input type="number" min="0" id="amd-md-planned" oninput="handleClusterInput('ahmedabad')" class="w-full text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="amd-md-done" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">MD Done</label>
+              <input type="number" min="0" id="amd-md-done" oninput="handleClusterInput('ahmedabad')" class="w-full text-xs font-bold text-emerald-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="amd-not-marked" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">Not Marked</label>
+              <input type="number" min="0" id="amd-not-marked" oninput="handleClusterInput('ahmedabad')" class="w-full text-xs font-bold text-amber-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div>
+              <label for="amd-cx-issue" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">CX Issue</label>
+              <input type="number" min="0" id="amd-cx-issue" oninput="handleClusterInput('ahmedabad')" class="w-full text-xs font-bold text-purple-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-500" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label for="amd-d1-ms" class="block text-[10px] font-semibold text-slate-500 uppercase truncate mb-1">MS D+1</label>
+              <input type="number" min="0" id="amd-d1-ms" oninput="handleClusterInput('ahmedabad')" class="w-full text-xs font-bold text-blue-700 bg-white border border-slate-300 rounded-md px-2 py-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+
+          <!-- Custom Plan Targets (Revealed only when Custom Plan is selected) -->
+          <div id="amd-custom-targets-row" class="hidden grid-cols-2 gap-2 pt-1 border-t border-slate-200/80">
+            <div class="flex items-center justify-between bg-white border border-indigo-200 rounded-md px-2.5 py-1">
+              <label for="amd-custom-target-ms" class="text-[11px] font-semibold text-indigo-800">Custom Target MS:</label>
+              <input type="number" min="0" id="amd-custom-target-ms" oninput="handleClusterInput('ahmedabad')" class="w-16 text-xs font-bold text-right text-indigo-900 bg-indigo-50/50 border border-indigo-200 rounded px-1.5 py-0.5 tabular-nums focus:outline-none" />
+            </div>
+            <div class="flex items-center justify-between bg-white border border-emerald-200 rounded-md px-2.5 py-1">
+              <label for="amd-custom-target-md" class="text-[11px] font-semibold text-emerald-800">Custom Target MD:</label>
+              <input type="number" min="0" id="amd-custom-target-md" oninput="handleClusterInput('ahmedabad')" class="w-16 text-xs font-bold text-right text-emerald-900 bg-emerald-50/50 border border-emerald-200 rounded px-1.5 py-0.5 tabular-nums focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Optional Custom Field Note -->
+          <div class="flex items-center gap-2">
+            <label for="amd-note" class="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">Field Note:</label>
+            <input
+              type="text"
+              id="amd-note"
+              oninput="handleClusterInput('ahmedabad')"
+              placeholder="Optional ground context (e.g., 1 CX reschedule + evening slot drop-offs)..."
+              class="w-full text-xs text-slate-700 bg-white border border-slate-300 rounded-md px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 3. SNAPSHOT-READY CRM REPORT CANVAS (#snapshot-report) -->
+    <main id="snapshot-report" class="bg-[#f1f5f9] rounded-xl p-2.5 sm:p-3.5 border border-slate-200/90 space-y-3">
+
+      <!-- REPORT HEADER STRIP -->
+      <div class="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-1.5 h-9 rounded-full bg-indigo-600 shrink-0"></div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">Cluster Operations &amp; RCA Dashboard</h1>
+              <span id="report-scope-pill" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                All Clusters
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-500">
+              <span id="report-formatted-date" class="font-semibold text-slate-700">Thursday, 26 Nov 2026</span>
+              <span>&bull;</span>
+              <span id="report-plan-badge" class="inline-flex items-center px-2 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold text-[11px]">
+                Weekday Plan
+              </span>
+              <span>&bull;</span>
+              <span id="report-timestamp" class="text-[11px] text-slate-400 tabular-nums">Live Auto-RCA</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Overall Network Health Badge + Combined MS-to-MD % Pill -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="network-health-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold tracking-wide bg-rose-50 text-rose-700 border border-rose-200">
+            <span id="network-health-dot" class="w-2 h-2 rounded-full bg-rose-600"></span>
+            <span id="network-health-text">CRITICAL SHORTFALL</span>
+          </div>
+          <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 tabular-nums">
+            <span>MS-to-MD:</span>
+            <span id="header-ms-to-md-pill" class="text-sm font-extrabold text-emerald-700">81%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 EXECUTIVE KPI SUMMARY CARDS -->
+      <section aria-label="Executive KPI Summary" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        
+        <!-- KPI 1: Slots Received -->
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Slots Received</span>
+            <span id="kpi1-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 tabular-nums">80% Fill Rate</span>
+          </div>
+          <div class="my-1.5 flex items-baseline justify-between gap-1">
+            <span id="kpi1-val" class="text-2xl font-extrabold text-slate-900 tabular-nums">45</span>
+            <span id="kpi1-sub" class="text-[11px] font-medium text-slate-500 tabular-nums truncate">AMR 21 &bull; AMD 24</span>
+          </div>
+          <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+            <div id="kpi1-bar" class="bg-indigo-600 h-full rounded-full crm-transition" style="width: 80%"></div>
+          </div>
+        </div>
+
+        <!-- KPI 2: MS Fulfilment -->
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">MS Fulfilment</span>
+            <span id="kpi2-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">-12 vs 48 Target</span>
+          </div>
+          <div class="my-1.5 flex items-baseline justify-between gap-1">
+            <span id="kpi2-val" class="text-2xl font-extrabold text-slate-900 tabular-nums">36</span>
+            <span id="kpi2-sub" class="text-[11px] font-medium text-slate-500 tabular-nums truncate">75% of Plan MS</span>
+          </div>
+          <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+            <div id="kpi2-bar" class="bg-indigo-500 h-full rounded-full crm-transition" style="width: 75%"></div>
+          </div>
+        </div>
+
+        <!-- KPI 3: MD Done vs Planned -->
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">MD Done vs Planned</span>
+            <span id="kpi3-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 tabular-nums">63% Adherence</span>
+          </div>
+          <div class="my-1.5 flex items-baseline justify-between gap-1">
+            <div class="flex items-baseline gap-1">
+              <span id="kpi3-val" class="text-2xl font-extrabold text-slate-900 tabular-nums">29</span>
+              <span id="kpi3-planned" class="text-xs font-bold text-slate-400 tabular-nums">/ 46</span>
+            </div>
+            <span id="kpi3-sub" class="text-[11px] font-semibold text-rose-600 tabular-nums">-17 Variance</span>
+          </div>
+          <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+            <div id="kpi3-bar" class="bg-emerald-500 h-full rounded-full crm-transition" style="width: 63%"></div>
+          </div>
+        </div>
+
+        <!-- KPI 4: Avg MS-to-MD % -->
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Avg MS-to-MD %</span>
+            <span id="kpi4-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">-12 vs 41 MD Target</span>
+          </div>
+          <div class="my-1.5 flex items-baseline justify-between gap-1">
+            <span id="kpi4-val" class="text-2xl font-extrabold text-emerald-700 tabular-nums">81%</span>
+            <span id="kpi4-sub" class="text-[11px] font-medium text-slate-500 tabular-nums truncate">AMR 76% &bull; AMD 84%</span>
+          </div>
+          <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+            <div id="kpi4-bar" class="bg-emerald-600 h-full rounded-full crm-transition" style="width: 81%"></div>
+          </div>
+        </div>
+
+        <!-- KPI 5: D+1 MS Pipeline -->
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-1">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">D+1 MS Pipeline</span>
+            <span id="kpi5-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">-21 vs 48 Target</span>
+          </div>
+          <div class="my-1.5 flex items-baseline justify-between gap-1">
+            <span id="kpi5-val" class="text-2xl font-extrabold text-slate-900 tabular-nums">27</span>
+            <span id="kpi5-sub" class="text-[11px] font-medium text-slate-500 tabular-nums truncate">AMR 14 &bull; AMD 13</span>
+          </div>
+          <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+            <div id="kpi5-bar" class="bg-amber-500 h-full rounded-full crm-transition" style="width: 56%"></div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- CLUSTER DEEP-DIVE & AUTO-RCA CARDS (2-Column Grid) -->
+      <section id="cluster-cards-grid" aria-label="Cluster Deep-Dive and Automated RCA" class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <!-- Dynamically rendered by renderDashboard() -->
+      </section>
+
+      <!-- BOTTOM CRM COMPARISON MATRIX TABLE -->
+      <section aria-label="CRM Comparison Matrix" class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">CRM Cluster Comparison &amp; Variance Matrix</h2>
+          </div>
+          <span id="table-plan-subtitle" class="text-[11px] font-medium text-slate-500">Benchmarking against Weekday Plan &amp; D+1 Shift Targets</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-2.5 px-3 whitespace-nowrap">Cluster</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">Slots Recv</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">MS Fulfil</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">Target MS</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">MD Plan</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">MD Done</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">Target MD</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">MD Var</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">Not Marked</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">CX Issue</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">Other Drop</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">MS→MD %</th>
+                <th class="py-2.5 px-2 text-right whitespace-nowrap">D+1 MS</th>
+                <th class="py-2.5 px-3 text-right whitespace-nowrap">D+1 Gap</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-table-body" class="divide-y divide-slate-100 tabular-nums">
+              <!-- Dynamically rendered by renderDashboard() -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * OPSPULSE CRM — DAILY CLUSTER OPERATIONS & AUTO-RCA ENGINE
+     * ============================================================================
+     */
+
+    const STORAGE_KEY = 'opspulse_crm_daily_rca_v1';
+
+    // Standard Shift Plan Target Definitions
+    const PLAN_TARGETS = {
+      weekday: {
+        label: 'Weekday Plan',
+        amravati: { ms: 22, md: 20 },
+        ahmedabad: { ms: 26, md: 21 }
+      },
+      weekend: {
+        label: 'Weekend Plan',
+        amravati: { ms: 27, md: 25 },
+        ahmedabad: { ms: 28, md: 22 }
+      }
+    };
+
+    // Default Baseline Dataset (Loaded when no localStorage exists or via "Load Latest Baseline")
+    const DEFAULT_STATE = {
+      reportDate: '2026-11-26',
+      planMode: 'weekday', // 'weekday' | 'weekend' | 'custom'
+      d1Shift: 'weekday',  // 'weekday' | 'weekend'
+      amravati: {
+        slots: 21,
+        ms: 17,
+        mdPlanned: 21,
+        mdDone: 13,
+        notMarked: 1,
+        cxIssue: 0,
+        d1Ms: 14,
+        customTargetMs: 22,
+        customTargetMd: 20,
+        note: ''
+      },
+      ahmedabad: {
+        slots: 24,
+        ms: 19,
+        mdPlanned: 25,
+        mdDone: 16,
+        notMarked: 2,
+        cxIssue: 1,
+        d1Ms: 13,
+        customTargetMs: 26,
+        customTargetMd: 21,
+        note: ''
+      }
+    };
+
+    let appState = loadStateFromStorage();
+    let activeFilter = 'all'; // 'all' | 'amravati' | 'ahmedabad'
+    let isStudioOpen = true;
+    let isSnapshotMode = false;
+
+    /**
+     * Load state safely from localStorage or fall back to DEFAULT_STATE
+     */
+    function loadStateFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        const parsed = JSON.parse(raw);
+        return {
+          ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+          ...parsed,
+          amravati: { ...DEFAULT_STATE.amravati, ...(parsed.amravati || {}) },
+          ahmedabad: { ...DEFAULT_STATE.ahmedabad, ...(parsed.ahmedabad || {}) }
+        };
+      } catch (err) {
+        console.warn('Unable to read localStorage, using defaults:', err);
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    /**
+     * Persist current state to localStorage
+     */
+    function saveStateToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (err) {
+        console.warn('Unable to save to localStorage:', err);
+      }
+    }
+
+    /**
+     * Sync HTML input fields with current appState
+     */
+    function syncInputsFromState() {
+      document.getElementById('input-report-date').value = appState.reportDate;
+      document.getElementById('input-plan-mode').value = appState.planMode;
+      document.getElementById('input-d1-shift').value = appState.d1Shift;
+
+      // Toggle Custom Plan target inputs visibility
+      const isCustom = appState.planMode === 'custom';
+      const amrCustomRow = document.getElementById('amr-custom-targets-row');
+      const amdCustomRow = document.getElementById('amd-custom-targets-row');
+      if (isCustom) {
+        amrCustomRow.classList.remove('hidden');
+        amrCustomRow.classList.add('grid');
+        amdCustomRow.classList.remove('hidden');
+        amdCustomRow.classList.add('grid');
+      } else {
+        amrCustomRow.classList.add('hidden');
+        amrCustomRow.classList.remove('grid');
+        amdCustomRow.classList.add('hidden');
+        amdCustomRow.classList.remove('grid');
+      }
+
+      // Amravati inputs
+      document.getElementById('amr-slots').value = appState.amravati.slots;
+      document.getElementById('amr-ms').value = appState.amravati.ms;
+      document.getElementById('amr-md-planned').value = appState.amravati.mdPlanned;
+      document.getElementById('amr-md-done').value = appState.amravati.mdDone;
+      document.getElementById('amr-not-marked').value = appState.amravati.notMarked;
+      document.getElementById('amr-cx-issue').value = appState.amravati.cxIssue;
+      document.getElementById('amr-d1-ms').value = appState.amravati.d1Ms;
+      document.getElementById('amr-custom-target-ms').value = appState.amravati.customTargetMs;
+      document.getElementById('amr-custom-target-md').value = appState.amravati.customTargetMd;
+      document.getElementById('amr-note').value = appState.amravati.note || '';
+
+      // Ahmedabad inputs
+      document.getElementById('amd-slots').value = appState.ahmedabad.slots;
+      document.getElementById('amd-ms').value = appState.ahmedabad.ms;
+      document.getElementById('amd-md-planned').value = appState.ahmedabad.mdPlanned;
+      document.getElementById('amd-md-done').value = appState.ahmedabad.mdDone;
+      document.getElementById('amd-not-marked').value = appState.ahmedabad.notMarked;
+      document.getElementById('amd-cx-issue').value = appState.ahmedabad.cxIssue;
+      document.getElementById('amd-d1-ms').value = appState.ahmedabad.d1Ms;
+      document.getElementById('amd-custom-target-ms').value = appState.ahmedabad.customTargetMs;
+      document.getElementById('amd-custom-target-md').value = appState.ahmedabad.customTargetMd;
+      document.getElementById('amd-note').value = appState.ahmedabad.note || '';
+    }
+
+    /**
+     * Handle Report Date change:
+     * Automatically infers whether today is Weekday/Weekend (if not Custom Plan)
+     * and automatically infers Tomorrow (D+1) Shift (e.g., Fri -> Sat = Weekend).
+     */
+    function handleDateChange(dateStr) {
+      if (!dateStr) return;
+      appState.reportDate = dateStr;
+
+      const parsedDate = new Date(dateStr + 'T00:00:00');
+      if (!isNaN(parsedDate.getTime())) {
+        const day = parsedDate.getDay(); // 0 = Sun, 6 = Sat
+        const isTodayWeekend = (day === 0 || day === 6);
+
+        if (appState.planMode !== 'custom') {
+          appState.planMode = isTodayWeekend ? 'weekend' : 'weekday';
+        }
+
+        // Tomorrow (D+1) day of week
+        const tomorrowDay = (day + 1) % 7;
+        const isTomorrowWeekend = (tomorrowDay === 0 || tomorrowDay === 6);
+        appState.d1Shift = isTomorrowWeekend ? 'weekend' : 'weekday';
+      }
+
+      syncInputsFromState();
+      saveStateToStorage();
+      renderDashboard();
+    }
+
+    /**
+     * Handle Shift / Plan Mode change
+     */
+    function handlePlanModeChange(mode) {
+      appState.planMode = mode;
+      syncInputsFromState();
+      saveStateToStorage();
+      renderDashboard();
+    }
+
+    /**
+     * Handle Tomorrow (D+1) Shift manual override
+     */
+    function handleD1ShiftChange(shift) {
+      appState.d1Shift = shift;
+      saveStateToStorage();
+      renderDashboard();
+    }
+
+    /**
+     * Read live numeric & text inputs for a given cluster and re-render
+     */
+    function handleClusterInput(clusterKey) {
+      const prefix = clusterKey === 'amravati' ? 'amr' : 'amd';
+      const readNum = (id) => {
+        const val = parseInt(document.getElementById(id).value, 10);
+        return isNaN(val) || val < 0 ? 0 : val;
+      };
+
+      appState[clusterKey] = {
+        slots: readNum(`${prefix}-slots`),
+        ms: readNum(`${prefix}-ms`),
+        mdPlanned: readNum(`${prefix}-md-planned`),
+        mdDone: readNum(`${prefix}-md-done`),
+        notMarked: readNum(`${prefix}-not-marked`),
+        cxIssue: readNum(`${prefix}-cx-issue`),
+        d1Ms: readNum(`${prefix}-d1-ms`),
+        customTargetMs: readNum(`${prefix}-custom-target-ms`),
+        customTargetMd: readNum(`${prefix}-custom-target-md`),
+        note: document.getElementById(`${prefix}-note`).value
+      };
+
+      saveStateToStorage();
+      renderDashboard();
+    }
+
+    /**
+     * Apply Quick Presets: 'baseline' | 'weekday' | 'weekend' | 'zero'
+     */
+    function applyPreset(presetType) {
+      if (presetType === 'baseline') {
+        appState.planMode = 'weekday';
+        appState.d1Shift = 'weekday';
+        appState.amravati = { ...DEFAULT_STATE.amravati };
+        appState.ahmedabad = { ...DEFAULT_STATE.ahmedabad };
+        showToast('Loaded latest baseline numbers.');
+      } else if (presetType === 'weekday') {
+        appState.planMode = 'weekday';
+        appState.d1Shift = 'weekday';
+        appState.amravati = {
+          ...appState.amravati,
+          slots: 22, ms: 22, mdPlanned: 22, mdDone: 20, notMarked: 0, cxIssue: 0, d1Ms: 22, note: ''
+        };
+        appState.ahmedabad = {
+          ...appState.ahmedabad,
+          slots: 26, ms: 26, mdPlanned: 26, mdDone: 21, notMarked: 0, cxIssue: 0, d1Ms: 26, note: ''
+        };
+        showToast('Loaded Weekday Plan targets (22/20 & 26/21).');
+      } else if (presetType === 'weekend') {
+        appState.planMode = 'weekend';
+        appState.d1Shift = 'weekend';
+        appState.amravati = {
+          ...appState.amravati,
+          slots: 27, ms: 27, mdPlanned: 27, mdDone: 25, notMarked: 0, cxIssue: 0, d1Ms: 27, note: ''
+        };
+        appState.ahmedabad = {
+          ...appState.ahmedabad,
+          slots: 28, ms: 28, mdPlanned: 28, mdDone: 22, notMarked: 0, cxIssue: 0, d1Ms: 28, note: ''
+        };
+        showToast('Loaded Weekend Plan targets (27/25 & 28/22).');
+      } else if (presetType === 'zero') {
+        appState.amravati = {
+          ...appState.amravati,
+          slots: 0, ms: 0, mdPlanned: 0, mdDone: 0, notMarked: 0, cxIssue: 0, d1Ms: 0, note: ''
+        };
+        appState.ahmedabad = {
+          ...appState.ahmedabad,
+          slots: 0, ms: 0, mdPlanned: 0, mdDone: 0, notMarked: 0, cxIssue: 0, d1Ms: 0, note: ''
+        };
+        showToast('Cleared all daily inputs to zero.');
+      }
+
+      syncInputsFromState();
+      saveStateToStorage();
+      renderDashboard();
+    }
+
+    /**
+     * Compute comprehensive derived KPIs, variances, leakage splits, and Auto-RCA bullets for a cluster
+     */
+    function analyzeCluster(clusterKey) {
+      const data = appState[clusterKey];
+      const name = clusterKey === 'amravati' ? 'Amravati' : 'Ahmedabad';
+      const region = clusterKey === 'amravati' ? 'MH Region' : 'GJ Region';
+      const accentColor = clusterKey === 'amravati' ? 'indigo' : 'blue';
+
+      // Resolve Today's Plan Targets
+      let targetMs = 0;
+      let targetMd = 0;
+      if (appState.planMode === 'custom') {
+        targetMs = data.customTargetMs;
+        targetMd = data.customTargetMd;
+      } else {
+        targetMs = PLAN_TARGETS[appState.planMode][clusterKey].ms;
+        targetMd = PLAN_TARGETS[appState.planMode][clusterKey].md;
+      }
+
+      // Resolve Tomorrow (D+1) Target MS
+      let nextTargetMs = 0;
+      let d1ShiftLabel = appState.d1Shift === 'weekend' ? 'Weekend' : 'Weekday';
+      if (appState.planMode === 'custom') {
+        nextTargetMs = data.customTargetMs;
+        d1ShiftLabel = 'Custom';
+      } else {
+        nextTargetMs = PLAN_TARGETS[appState.d1Shift][clusterKey].ms;
+      }
+
+      // Core Ratios & Variances
+      const fillRatePct = data.slots > 0 ? Math.round((data.ms / data.slots) * 100) : 0;
+      const adherencePct = data.mdPlanned > 0 ? Math.round((data.mdDone / data.mdPlanned) * 100) : 0;
+      const msToMdPct = data.ms > 0 ? Math.round((data.mdDone / data.ms) * 100) : 0;
+
+      const mdVarianceVsPlan = data.mdDone - data.mdPlanned;
+      const mdVarianceVsTarget = data.mdDone - targetMd;
+      const msVarianceVsTarget = data.ms - targetMs;
+      const d1Gap = data.d1Ms - nextTargetMs;
+
+      // Leakage Breakdown (Splitting MD Planned)
+      const otherDropOffs = Math.max(0, data.mdPlanned - data.mdDone - data.notMarked - data.cxIssue);
+      const totalAccounted = Math.max(data.mdPlanned, data.mdDone + data.notMarked + data.cxIssue + otherDropOffs, 1);
+
+      const doneSharePct = Math.round((data.mdDone / totalAccounted) * 100);
+      const nmSharePct = Math.round((data.notMarked / totalAccounted) * 100);
+      const cxSharePct = Math.round((data.cxIssue / totalAccounted) * 100);
+      const dropSharePct = Math.max(0, 100 - doneSharePct - nmSharePct - cxSharePct);
+
+      // Cluster Health Status Determination
+      let statusLabel = 'On Track';
+      let statusTone = 'emerald'; // 'emerald' | 'amber' | 'rose'
+      if (data.slots === 0 && data.ms === 0 && data.mdPlanned === 0) {
+        statusLabel = 'Awaiting Input';
+        statusTone = 'slate';
+      } else if (data.mdDone < targetMd - 2 || data.d1Ms < nextTargetMs - 4) {
+        statusLabel = 'Shortfall';
+        statusTone = 'rose';
+      } else if (data.mdDone < targetMd || data.d1Ms < nextTargetMs || data.notMarked > 0 || data.cxIssue > 0) {
+        statusLabel = 'Watch';
+        statusTone = 'amber';
+      }
+
+      // ------------------------------------------------------------------------
+      // AUTOMATED DIAGNOSTIC ROOT CAUSE ANALYSIS (RCA) ENGINE
+      // ------------------------------------------------------------------------
+      const rcaBullets = [];
+
+      // 1. Slot & D-1 Fulfilment Analysis
+      if (data.slots === 0 && data.ms === 0) {
+        rcaBullets.push({
+          title: 'Awaiting Daily Funnel Numbers',
+          text: `Enter Slots Received and MS Fulfilment for ${name} to generate automated D-1 backfill and slot conversion diagnostics.`,
+          tone: 'slate'
+        });
+      } else if (data.ms < data.slots) {
+        const slotGap = data.slots - data.ms;
+        const planNote = msVarianceVsTarget < 0
+          ? `leaving MS intake ${Math.abs(msVarianceVsTarget)} short of the ${targetMs} plan target`
+          : `meeting the ${targetMs} plan MS target`;
+        rcaBullets.push({
+          title: 'Slot Backfill Gap',
+          text: `${slotGap} received slot${slotGap === 1 ? '' : 's'} remained unfulfilled at MS stage (${data.ms}/${data.slots}, ${fillRatePct}% fill), indicating D-1 MS shortfall or insufficient RTM slot backfill by LRMs (${planNote}).`,
+          tone: 'amber'
+        });
+      } else {
+        const planNote = msVarianceVsTarget < 0
+          ? `though MS volume sits ${Math.abs(msVarianceVsTarget)} below the ${targetMs} plan target`
+          : `achieving the ${targetMs} plan MS target`;
+        rcaBullets.push({
+          title: 'Full Slot Utilization',
+          text: `100% of received slots (${data.ms}/${data.slots}) were fulfilled at the MS stage, ${planNote}.`,
+          tone: 'emerald'
+        });
+      }
+
+      // 2. MD Execution & Conversion Leakage Analysis
+      if (data.mdPlanned > 0 && data.mdDone < data.mdPlanned) {
+        const shortfall = data.mdPlanned - data.mdDone;
+        const leakageParts = [];
+        if (otherDropOffs > 0) {
+          leakageParts.push(`<strong>${otherDropOffs} Unexplained Drop-off${otherDropOffs === 1 ? '' : 's'}</strong> (requiring field-level audit)`);
+        }
+        if (data.notMarked > 0) {
+          leakageParts.push(`<strong>${data.notMarked} Not Marked</strong> (reporting hygiene gap depressing closure)`);
+        }
+        if (data.cxIssue > 0) {
+          leakageParts.push(`<strong>${data.cxIssue} CX Issue${data.cxIssue === 1 ? '' : 's'}</strong> (customer-side friction/rescheduling)`);
+        }
+        const breakdownStr = leakageParts.length > 0
+          ? `driven by ${leakageParts.join(', ')}.`
+          : `reflecting execution variance against planned volume.`;
+
+        const targetSuffix = mdVarianceVsTarget < 0
+          ? ` (${Math.abs(mdVarianceVsTarget)} short of ${targetMd} target MD)`
+          : ` (still meeting ${targetMd} target MD)`;
+
+        rcaBullets.push({
+          title: 'MD Execution & Conversion Leakage',
+          text: `${shortfall} planned MD${shortfall === 1 ? '' : 's'} missed (${data.mdDone}/${data.mdPlanned}, ${adherencePct}% adherence)${targetSuffix}, ${breakdownStr}`,
+          tone: 'rose'
+        });
+      } else if (data.mdPlanned > 0 && data.mdDone >= data.mdPlanned) {
+        const targetSuffix = mdVarianceVsTarget < 0
+          ? `, though ${Math.abs(mdVarianceVsTarget)} below the ${targetMd} plan target`
+          : `, achieving the ${targetMd} plan MD target`;
+        rcaBullets.push({
+          title: 'Strong Execution Adherence',
+          text: `${data.mdDone}/${data.mdPlanned} planned MDs completed (${adherencePct}% adherence, ${msToMdPct}% MS-to-MD conversion)${targetSuffix}.`,
+          tone: 'emerald'
+        });
+      }
+
+      // 3. D+1 Pipeline Risk Assessment
+      if (data.d1Ms < nextTargetMs) {
+        const deficit = nextTargetMs - data.d1Ms;
+        rcaBullets.push({
+          title: 'High D+1 Risk',
+          text: `Pipeline sits at <strong>${data.d1Ms} MS</strong>—<strong>${deficit} short</strong> of tomorrow's <strong>${nextTargetMs} MS</strong> (${d1ShiftLabel}) target. Immediate RTM mobilization required.`,
+          tone: 'rose'
+        });
+      } else {
+        const buffer = data.d1Ms - nextTargetMs;
+        rcaBullets.push({
+          title: 'Healthy D+1 Lock-In',
+          text: `Pipeline sits at <strong>${data.d1Ms} MS</strong>, fully covering tomorrow's <strong>${nextTargetMs} MS</strong> (${d1ShiftLabel}) target${buffer > 0 ? ` (+${buffer} MS buffer)` : ''}.`,
+          tone: 'emerald'
+        });
+      }
+
+      // ------------------------------------------------------------------------
+      // DYNAMIC D+1 ACTION PLAN CHECKLIST
+      // ------------------------------------------------------------------------
+      const actions = [];
+      if (data.notMarked > 0) {
+        actions.push(`Close the <strong>${data.notMarked} Not Marked</strong> entr${data.notMarked === 1 ? 'y' : 'ies'} before EOD to finalize closure hygiene.`);
+      }
+      if (data.cxIssue > 0) {
+        actions.push(`Resolve and re-engage the <strong>${data.cxIssue} CX Issue</strong> customer case${data.cxIssue === 1 ? '' : 's'} for priority rescheduling.`);
+      }
+      if (otherDropOffs > 0) {
+        actions.push(`Audit the <strong>${otherDropOffs} unexplained field drop-off${otherDropOffs === 1 ? '' : 's'}</strong> with ground leads to prevent repeat leakage.`);
+      }
+      if (data.d1Ms < nextTargetMs) {
+        actions.push(`Mobilize LRMs for immediate RTM slot allocation to bridge the <strong>${nextTargetMs - data.d1Ms}-MS deficit</strong> against tomorrow's ${nextTargetMs} target.`);
+      }
+      if (actions.length === 0) {
+        actions.push(`Maintain current RTM allocation cadence and lock in D+2 MS pipeline early.`);
+      }
+
+      return {
+        key: clusterKey,
+        name,
+        region,
+        accentColor,
+        ...data,
+        targetMs,
+        targetMd,
+        nextTargetMs,
+        d1ShiftLabel,
+        fillRatePct,
+        adherencePct,
+        msToMdPct,
+        mdVarianceVsPlan,
+        mdVarianceVsTarget,
+        msVarianceVsTarget,
+        d1Gap,
+        otherDropOffs,
+        doneSharePct,
+        nmSharePct,
+        cxSharePct,
+        dropSharePct,
+        statusLabel,
+        statusTone,
+        rcaBullets,
+        actions
+      };
+    }
+
+    /**
+     * Format YYYY-MM-DD into "Thursday, 26 Nov 2026"
+     */
+    function formatDisplayDate(dateStr) {
+      try {
+        const dt = new Date(dateStr + 'T00:00:00');
+        if (isNaN(dt.getTime())) return dateStr;
+        const weekday = dt.toLocaleDateString('en-US', { weekday: 'long' });
+        const day = dt.toLocaleDateString('en-GB', { day: '2-digit' });
+        const month = dt.toLocaleDateString('en-GB', { month: 'short' });
+        const year = dt.getFullYear();
+        return `${weekday}, ${day} ${month} ${year}`;
+      } catch (e) {
+        return dateStr;
+      }
+    }
+
+    /**
+     * Escape HTML safely for user-entered Custom Field Notes
+     */
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Render circular SVG radial gauge for MS-to-MD %
+     */
+    function buildRadialGaugeSVG(pct, tone) {
+      const clamped = Math.max(0, Math.min(100, pct));
+      const radius = 19;
+      const circumference = 2 * Math.PI * radius;
+      const offset = circumference - (clamped / 100) * circumference;
+
+      const strokeMap = {
+        emerald: '#10b981',
+        amber: '#f59e0b',
+        rose: '#f43f5e',
+        slate: '#94a3b8'
+      };
+      const strokeColor = strokeMap[tone] || '#10b981';
+
+      return `
+        <div class="relative w-12 h-12 flex items-center justify-center shrink-0" title="MS to MD Conversion: ${pct}%">
+          <svg class="w-12 h-12 -rotate-90" viewBox="0 0 46 46">
+            <circle cx="23" cy="23" r="${radius}" fill="none" stroke="#e2e8f0" stroke-width="4.5" />
+            <circle
+              cx="23" cy="23" r="${radius}"
+              fill="none"
+              stroke="${strokeColor}"
+              stroke-width="4.5"
+              stroke-linecap="round"
+              stroke-dasharray="${circumference.toFixed(2)}"
+              stroke-dashoffset="${offset.toFixed(2)}"
+            />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center leading-none">
+            <span class="text-[11px] font-extrabold text-slate-900 tabular-nums">${pct}%</span>
+            <span class="text-[7px] font-bold uppercase tracking-tighter text-slate-400 mt-0.5">MS→MD</span>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * Master Render Function: Updates Header, 5 KPI Cards, Cluster Deep-Dive Cards, and Comparison Table
+     */
+    function renderDashboard() {
+      const amr = analyzeCluster('amravati');
+      const amd = analyzeCluster('ahmedabad');
+
+      // Update Input Studio Target Hints
+      document.getElementById('amr-input-target-hint').textContent = `Plan Target: ${amr.targetMs} MS / ${amr.targetMd} MD`;
+      document.getElementById('amd-input-target-hint').textContent = `Plan Target: ${amd.targetMs} MS / ${amd.targetMd} MD`;
+
+      // Determine Scope Metrics based on activeFilter ('all' | 'amravati' | 'ahmedabad')
+      const scopedClusters = activeFilter === 'all' ? [amr, amd] : (activeFilter === 'amravati' ? [amr] : [amd]);
+
+      const sumSlots = scopedClusters.reduce((acc, c) => acc + c.slots, 0);
+      const sumMs = scopedClusters.reduce((acc, c) => acc + c.ms, 0);
+      const sumTargetMs = scopedClusters.reduce((acc, c) => acc + c.targetMs, 0);
+      const sumMdPlanned = scopedClusters.reduce((acc, c) => acc + c.mdPlanned, 0);
+      const sumMdDone = scopedClusters.reduce((acc, c) => acc + c.mdDone, 0);
+      const sumTargetMd = scopedClusters.reduce((acc, c) => acc + c.targetMd, 0);
+      const sumD1Ms = scopedClusters.reduce((acc, c) => acc + c.d1Ms, 0);
+      const sumNextTargetMs = scopedClusters.reduce((acc, c) => acc + c.nextTargetMs, 0);
+
+      const scopeFillPct = sumSlots > 0 ? Math.round((sumMs / sumSlots) * 100) : 0;
+      const scopeMsPlanPct = sumTargetMs > 0 ? Math.min(100, Math.round((sumMs / sumTargetMs) * 100)) : 0;
+      const scopeAdherencePct = sumMdPlanned > 0 ? Math.round((sumMdDone / sumMdPlanned) * 100) : 0;
+      const scopeMsToMdPct = sumMs > 0 ? Math.round((sumMdDone / sumMs) * 100) : 0;
+      const scopeD1Pct = sumNextTargetMs > 0 ? Math.min(100, Math.round((sumD1Ms / sumNextTargetMs) * 100)) : 0;
+
+      const msDiffTarget = sumMs - sumTargetMs;
+      const mdDiffPlan = sumMdDone - sumMdPlanned;
+      const mdDiffTarget = sumMdDone - sumTargetMd;
+      const d1DiffTarget = sumD1Ms - sumNextTargetMs;
+
+      // 1. Update Report Header Strip
+      const scopeLabels = {
+        all: 'All Clusters (Amravati + Ahmedabad)',
+        amravati: 'Amravati Cluster Only',
+        ahmedabad: 'Ahmedabad Cluster Only'
+      };
+      document.getElementById('report-scope-pill').textContent = scopeLabels[activeFilter];
+      document.getElementById('report-formatted-date').textContent = formatDisplayDate(appState.reportDate);
+
+      const planLabelMap = {
+        weekday: 'Weekday Plan',
+        weekend: 'Weekend Plan',
+        custom: 'Custom Plan'
+      };
+      document.getElementById('report-plan-badge').textContent = planLabelMap[appState.planMode];
+
+      const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      document.getElementById('report-timestamp').textContent = `Auto-RCA Synced • ${nowTime}`;
+      document.getElementById('header-ms-to-md-pill').textContent = `${scopeMsToMdPct}%`;
+
+      // Overall Network Health Badge
+      const healthBadge = document.getElementById('network-health-badge');
+      const healthDot = document.getElementById('network-health-dot');
+      const healthText = document.getElementById('network-health-text');
+
+      if (sumSlots === 0 && sumMs === 0 && sumMdPlanned === 0) {
+        healthBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold tracking-wide bg-slate-100 text-slate-700 border border-slate-200';
+        healthDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        healthText.textContent = 'AWAITING DATA';
+      } else if (mdDiffTarget < -3 || d1DiffTarget < -6) {
+        healthBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold tracking-wide bg-rose-50 text-rose-700 border border-rose-200';
+        healthDot.className = 'w-2 h-2 rounded-full bg-rose-600';
+        healthText.textContent = 'CRITICAL SHORTFALL';
+      } else if (mdDiffTarget < 0 || d1DiffTarget < 0) {
+        healthBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold tracking-wide bg-amber-50 text-amber-800 border border-amber-200';
+        healthDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        healthText.textContent = 'MODERATE VARIANCE';
+      } else {
+        healthBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-200';
+        healthDot.className = 'w-2 h-2 rounded-full bg-emerald-600';
+        healthText.textContent = 'ON TARGET';
+      }
+
+      // 2. Update 5 Executive KPI Summary Cards
+      // KPI 1: Slots Received
+      document.getElementById('kpi1-val').textContent = sumSlots;
+      document.getElementById('kpi1-badge').textContent = `${scopeFillPct}% Fill Rate`;
+      document.getElementById('kpi1-sub').textContent = activeFilter === 'all'
+        ? `AMR ${amr.slots} • AMD ${amd.slots}`
+        : `${scopedClusters[0].name} Intake`;
+      document.getElementById('kpi1-bar').style.width = `${Math.min(100, scopeFillPct)}%`;
+
+      // KPI 2: MS Fulfilment
+      document.getElementById('kpi2-val').textContent = sumMs;
+      const kpi2Badge = document.getElementById('kpi2-badge');
+      kpi2Badge.textContent = `${msDiffTarget >= 0 ? '+' : ''}${msDiffTarget} vs ${sumTargetMs} Target`;
+      kpi2Badge.className = msDiffTarget >= 0
+        ? 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums'
+        : 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 tabular-nums';
+      document.getElementById('kpi2-sub').textContent = activeFilter === 'all'
+        ? `AMR ${amr.ms}/${amr.targetMs} • AMD ${amd.ms}/${amd.targetMs}`
+        : `${scopeMsPlanPct}% of Plan MS`;
+      document.getElementById('kpi2-bar').style.width = `${scopeMsPlanPct}%`;
+
+      // KPI 3: MD Done vs Planned
+      document.getElementById('kpi3-val').textContent = sumMdDone;
+      document.getElementById('kpi3-planned').textContent = `/ ${sumMdPlanned}`;
+      document.getElementById('kpi3-badge').textContent = `${scopeAdherencePct}% Adherence`;
+      const kpi3Sub = document.getElementById('kpi3-sub');
+      kpi3Sub.textContent = `${mdDiffPlan >= 0 ? '+' : ''}${mdDiffPlan} Variance`;
+      kpi3Sub.className = mdDiffPlan >= 0
+        ? 'text-[11px] font-semibold text-emerald-600 tabular-nums'
+        : 'text-[11px] font-semibold text-rose-600 tabular-nums';
+      document.getElementById('kpi3-bar').style.width = `${Math.min(100, scopeAdherencePct)}%`;
+
+      // KPI 4: Avg MS-to-MD %
+      document.getElementById('kpi4-val').textContent = `${scopeMsToMdPct}%`;
+      const kpi4Badge = document.getElementById('kpi4-badge');
+      kpi4Badge.textContent = `${mdDiffTarget >= 0 ? '+' : ''}${mdDiffTarget} vs ${sumTargetMd} MD Target`;
+      kpi4Badge.className = mdDiffTarget >= 0
+        ? 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums'
+        : 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 tabular-nums';
+      document.getElementById('kpi4-sub').textContent = activeFilter === 'all'
+        ? `AMR ${amr.msToMdPct}% • AMD ${amd.msToMdPct}%`
+        : `Target MD: ${scopedClusters[0].targetMd}`;
+      document.getElementById('kpi4-bar').style.width = `${Math.min(100, scopeMsToMdPct)}%`;
+
+      // KPI 5: D+1 MS Pipeline
+      document.getElementById('kpi5-val').textContent = sumD1Ms;
+      const kpi5Badge = document.getElementById('kpi5-badge');
+      kpi5Badge.textContent = `${d1DiffTarget >= 0 ? '+' : ''}${d1DiffTarget} vs ${sumNextTargetMs} Target`;
+      kpi5Badge.className = d1DiffTarget >= 0
+        ? 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums'
+        : 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 tabular-nums';
+      document.getElementById('kpi5-sub').textContent = activeFilter === 'all'
+        ? `AMR ${amr.d1Ms} • AMD ${amd.d1Ms}`
+        : `D+1 Target: ${scopedClusters[0].nextTargetMs} (${scopedClusters[0].d1ShiftLabel})`;
+      document.getElementById('kpi5-bar').style.width = `${scopeD1Pct}%`;
+      document.getElementById('kpi5-bar').className = d1DiffTarget >= 0
+        ? 'bg-emerald-500 h-full rounded-full crm-transition'
+        : 'bg-amber-500 h-full rounded-full crm-transition';
+
+      // 3. Render Cluster Deep-Dive & Auto-RCA Cards
+      const grid = document.getElementById('cluster-cards-grid');
+      grid.className = activeFilter === 'all'
+        ? 'grid grid-cols-1 lg:grid-cols-2 gap-3'
+        : 'grid grid-cols-1 gap-3';
+
+      grid.innerHTML = scopedClusters.map(c => buildClusterCardHTML(c)).join('');
+
+      // 4. Render Bottom CRM Comparison Matrix Table
+      document.getElementById('table-plan-subtitle').textContent =
+        `Benchmarking against ${planLabelMap[appState.planMode]} & D+1 ${appState.d1Shift === 'weekend' ? 'Weekend' : 'Weekday'} Targets`;
+      renderComparisonTable(amr, amd);
+    }
+
+    /**
+     * Build HTML for a single Cluster Deep-Dive & Auto-RCA Card
+     */
+    function buildClusterCardHTML(c) {
+      const statusBadgeStyles = {
+        emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        amber: 'bg-amber-50 text-amber-800 border-amber-200',
+        rose: 'bg-rose-50 text-rose-700 border-rose-200',
+        slate: 'bg-slate-100 text-slate-600 border-slate-200'
+      };
+
+      const dotColor = c.accentColor === 'indigo' ? 'bg-indigo-600' : 'bg-blue-600';
+
+      // Scale 4-Stage Visual Funnel relative to max funnel value so bars never exceed 100%
+      const funnelMax = Math.max(c.slots, c.ms, c.mdPlanned, c.mdDone, 1);
+      const slotsWidth = Math.round((c.slots / funnelMax) * 100);
+      const msWidth = Math.round((c.ms / funnelMax) * 100);
+      const mdPlanWidth = Math.round((c.mdPlanned / funnelMax) * 100);
+      const mdDoneWidth = Math.round((c.mdDone / funnelMax) * 100);
+
+      const slotsPctLabel = c.slots > 0 ? '100%' : '0%';
+      const msPctLabel = c.slots > 0 ? `${Math.round((c.ms / c.slots) * 100)}%` : '0%';
+      const mdPlanPctLabel = c.slots > 0 ? `${Math.round((c.mdPlanned / c.slots) * 100)}%` : (c.mdPlanned > 0 ? '100%' : '0%');
+      const mdDonePctLabel = c.mdPlanned > 0 ? `${c.adherencePct}%` : '0%';
+
+      // RCA Bullet Tone Styling
+      const bulletToneMap = {
+        rose: {
+          dot: 'bg-rose-500',
+          title: 'text-rose-900',
+        },
+        amber: {
+          dot: 'bg-amber-500',
+          title: 'text-amber-900',
+        },
+        emerald: {
+          dot: 'bg-emerald-500',
+          title: 'text-emerald-900',
+        },
+        slate: {
+          dot: 'bg-slate-400',
+          title: 'text-slate-700',
+        }
+      };
+
+      const rcaListHTML = c.rcaBullets.map(item => {
+        const tone = bulletToneMap[item.tone] || bulletToneMap.slate;
+        return `
+          <li class="flex items-start gap-2 text-xs text-slate-700 leading-relaxed">
+            <span class="w-1.5 h-1.5 rounded-full ${tone.dot} mt-1.5 shrink-0"></span>
+            <div>
+              <span class="font-bold ${tone.title}">${item.title}:</span>
+              <span>${item.text}</span>
+            </div>
+          </li>
+        `;
+      }).join('');
+
+      const customNoteHTML = c.note && c.note.trim().length > 0
+        ? `
+          <div class="mt-2 pt-2 border-t border-slate-200/80 flex items-start gap-2 text-xs">
+            <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold text-[10px] uppercase tracking-wider shrink-0">Field Note</span>
+            <span class="text-slate-800 font-medium italic">"${escapeHTML(c.note.trim())}"</span>
+          </div>
+        `
+        : '';
+
+      const actionsHTML = c.actions.map((act, idx) => `
+        <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer select-none">
+          <input type="checkbox" id="${c.key}-act-${idx}" class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+          <span>${act}</span>
+        </label>
+      `).join('');
+
+      const mdTargetBadgeClass = c.mdVarianceVsTarget >= 0
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        : 'bg-rose-50 text-rose-700 border-rose-200';
+
+      return `
+        <article class="bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between overflow-hidden">
+          <div>
+            <!-- Card Header with Radial Gauge -->
+            <div class="px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full ${dotColor} shrink-0"></span>
+                <div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <h2 class="text-sm font-extrabold text-slate-900">${c.name} Cluster</h2>
+                    <span class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white text-slate-600 border border-slate-200">${c.region}</span>
+                    <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusBadgeStyles[c.statusTone]}">
+                      ${c.statusLabel}
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] tabular-nums">
+                    <span class="font-medium text-slate-600">Adherence: <strong class="text-slate-900">${c.adherencePct}%</strong></span>
+                    <span class="text-slate-300">&bull;</span>
+                    <span class="px-1.5 py-0.2 rounded border font-semibold ${mdTargetBadgeClass}">
+                      vs Target MD (${c.targetMd}): ${c.mdVarianceVsTarget >= 0 ? '+' : ''}${c.mdVarianceVsTarget}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Circular SVG Radial Gauge -->
+              ${buildRadialGaugeSVG(c.msToMdPct, c.statusTone === 'slate' ? 'slate' : (c.msToMdPct >= 80 ? 'emerald' : 'amber'))}
+            </div>
+
+            <!-- Card Body -->
+            <div class="p-3.5 space-y-3">
+
+              <!-- 4-Stage Visual Funnel -->
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <span>4-Stage Funnel Progression</span>
+                  <span class="${c.d1Gap >= 0 ? 'text-emerald-700' : 'text-amber-700'} normal-case font-semibold tabular-nums">
+                    D+1 Pipeline: ${c.d1Ms} MS (${c.d1Gap >= 0 ? '+' : ''}${c.d1Gap} vs ${c.nextTargetMs} Target)
+                  </span>
+                </div>
+
+                <!-- Stage 1: Slots Received -->
+                <div class="grid grid-cols-12 items-center gap-2 text-xs">
+                  <span class="col-span-3 font-medium text-slate-600 truncate">Slots Received</span>
+                  <div class="col-span-7 bg-slate-100 h-4 rounded overflow-hidden flex items-center">
+                    <div class="bg-slate-600 h-full rounded-r text-[10px] text-white font-semibold flex items-center px-2 crm-transition" style="width: ${slotsWidth}%">
+                      ${c.slots > 0 ? slotsPctLabel : ''}
+                    </div>
+                  </div>
+                  <span class="col-span-2 text-right font-bold text-slate-900 tabular-nums">${c.slots}</span>
+                </div>
+
+                <!-- Stage 2: MS Fulfilment -->
+                <div class="grid grid-cols-12 items-center gap-2 text-xs">
+                  <span class="col-span-3 font-medium text-slate-600 truncate">MS Fulfilment</span>
+                  <div class="col-span-7 bg-slate-100 h-4 rounded overflow-hidden flex items-center">
+                    <div class="bg-indigo-600 h-full rounded-r text-[10px] text-white font-semibold flex items-center px-2 crm-transition" style="width: ${msWidth}%">
+                      ${c.ms > 0 ? msPctLabel : ''}
+                    </div>
+                  </div>
+                  <span class="col-span-2 text-right font-bold text-indigo-700 tabular-nums">${c.ms}</span>
+                </div>
+
+                <!-- Stage 3: MD Planned -->
+                <div class="grid grid-cols-12 items-center gap-2 text-xs">
+                  <span class="col-span-3 font-medium text-slate-600 truncate">MD Planned</span>
+                  <div class="col-span-7 bg-slate-100 h-4 rounded overflow-hidden flex items-center">
+                    <div class="bg-blue-500 h-full rounded-r text-[10px] text-white font-semibold flex items-center px-2 crm-transition" style="width: ${mdPlanWidth}%">
+                      ${c.mdPlanned > 0 ? mdPlanPctLabel : ''}
+                    </div>
+                  </div>
+                  <span class="col-span-2 text-right font-bold text-slate-900 tabular-nums">${c.mdPlanned}</span>
+                </div>
+
+                <!-- Stage 4: MD Done -->
+                <div class="grid grid-cols-12 items-center gap-2 text-xs">
+                  <span class="col-span-3 font-medium text-slate-600 truncate">MD Done</span>
+                  <div class="col-span-7 bg-slate-100 h-4 rounded overflow-hidden flex items-center">
+                    <div class="bg-emerald-600 h-full rounded-r text-[10px] text-white font-semibold flex items-center px-2 crm-transition" style="width: ${mdDoneWidth}%">
+                      ${c.mdDone > 0 ? mdDonePctLabel : ''}
+                    </div>
+                  </div>
+                  <span class="col-span-2 text-right font-extrabold text-emerald-700 tabular-nums">${c.mdDone}</span>
+                </div>
+              </div>
+
+              <!-- Closure & Leakage Stacked Breakdown Bar -->
+              <div class="pt-2 border-t border-slate-100 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="font-bold uppercase tracking-wider text-slate-500">Closure &amp; Leakage Split (MD Planned: ${c.mdPlanned})</span>
+                  <span class="font-semibold text-slate-600 tabular-nums">
+                    Total Leakage: <strong class="text-rose-600">${Math.max(0, c.mdPlanned - c.mdDone)}</strong>
+                  </span>
+                </div>
+
+                <!-- Stacked Horizontal Bar -->
+                <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+                  <div class="bg-emerald-500 h-full crm-transition" style="width: ${c.doneSharePct}%" title="MD Done: ${c.mdDone}"></div>
+                  <div class="bg-amber-400 h-full crm-transition" style="width: ${c.nmSharePct}%" title="Not Marked: ${c.notMarked}"></div>
+                  <div class="bg-purple-500 h-full crm-transition" style="width: ${c.cxSharePct}%" title="CX Issue: ${c.cxIssue}"></div>
+                  <div class="bg-rose-500 h-full crm-transition" style="width: ${c.dropSharePct}%" title="Other Drop-offs: ${c.otherDropOffs}"></div>
+                </div>
+
+                <!-- Clean Legend Strip -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                  <span class="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>MD Done: <strong>${c.mdDone}</strong>
+                  </span>
+                  <span class="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>Not Marked: <strong>${c.notMarked}</strong>
+                  </span>
+                  <span class="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-purple-500"></span>CX Issue: <strong>${c.cxIssue}</strong>
+                  </span>
+                  <span class="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-rose-500"></span>Other Drop-offs: <strong>${c.otherDropOffs}</strong>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Automated Root Cause Analysis (RCA) Panel -->
+              <div class="rounded-lg bg-slate-50 border border-slate-200 border-l-4 ${c.statusTone === 'emerald' ? 'border-l-emerald-500' : (c.statusTone === 'amber' ? 'border-l-amber-500' : 'border-l-rose-500')} p-2.5">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-indigo-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Automated Root Cause Analysis (RCA)
+                  </span>
+                  <span class="text-[10px] font-semibold text-slate-400">Auto-Diagnosed</span>
+                </div>
+                <ul class="space-y-1.5">
+                  ${rcaListHTML}
+                </ul>
+                ${customNoteHTML}
+              </div>
+
+              <!-- Dynamic D+1 Action Plan Checklist -->
+              <div class="rounded-lg bg-indigo-50/40 border border-indigo-100 p-2.5">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-950">D+1 Action Plan Checklist</span>
+                  <span class="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-white text-indigo-700 border border-indigo-200">
+                    Next Target: ${c.nextTargetMs} MS (${c.d1ShiftLabel})
+                  </span>
+                </div>
+                <div class="space-y-1.5">
+                  ${actionsHTML}
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    /**
+     * Render Bottom CRM Comparison Matrix Table
+     */
+    function renderComparisonTable(amr, amd) {
+      const tbody = document.getElementById('comparison-table-body');
+
+      const formatSigned = (num) => {
+        if (num > 0) return `<span class="text-emerald-700 font-bold">+${num}</span>`;
+        if (num < 0) return `<span class="text-rose-600 font-bold">${num}</span>`;
+        return `<span class="text-slate-600 font-semibold">0</span>`;
+      };
+
+      const buildRow = (c, isHidden) => `
+        <tr class="${isHidden ? 'hidden' : ''} hover:bg-slate-50/90 crm-transition">
+          <td class="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">
+            <span class="inline-block w-2 h-2 rounded-full ${c.accentColor === 'indigo' ? 'bg-indigo-600' : 'bg-blue-600'} mr-1.5"></span>${c.name}
+          </td>
+          <td class="py-2 px-2 text-right font-medium text-slate-700">${c.slots}</td>
+          <td class="py-2 px-2 text-right font-semibold text-indigo-700">${c.ms} <span class="text-[10px] text-slate-400 font-normal">(${c.fillRatePct}%)</span></td>
+          <td class="py-2 px-2 text-right font-medium text-slate-500">${c.targetMs}</td>
+          <td class="py-2 px-2 text-right font-medium text-slate-700">${c.mdPlanned}</td>
+          <td class="py-2 px-2 text-right font-extrabold text-slate-900">${c.mdDone} <span class="text-[10px] text-slate-400 font-normal">(${c.adherencePct}%)</span></td>
+          <td class="py-2 px-2 text-right font-medium text-slate-500">${c.targetMd}</td>
+          <td class="py-2 px-2 text-right">${formatSigned(c.mdVarianceVsPlan)}</td>
+          <td class="py-2 px-2 text-right font-semibold text-amber-700">${c.notMarked}</td>
+          <td class="py-2 px-2 text-right font-semibold text-purple-700">${c.cxIssue}</td>
+          <td class="py-2 px-2 text-right font-semibold text-rose-600">${c.otherDropOffs}</td>
+          <td class="py-2 px-2 text-right font-bold text-emerald-700">${c.msToMdPct}%</td>
+          <td class="py-2 px-2 text-right font-bold text-slate-900">${c.d1Ms}</td>
+          <td class="py-2 px-3 text-right">${formatSigned(c.d1Gap)}</td>
+        </tr>
+      `;
+
+      // Combined Row Calculations
+      const totSlots = amr.slots + amd.slots;
+      const totMs = amr.ms + amd.ms;
+      const totTargetMs = amr.targetMs + amd.targetMs;
+      const totMdPlan = amr.mdPlanned + amd.mdPlanned;
+      const totMdDone = amr.mdDone + amd.mdDone;
+      const totTargetMd = amr.targetMd + amd.targetMd;
+      const totMdVar = totMdDone - totMdPlan;
+      const totNm = amr.notMarked + amd.notMarked;
+      const totCx = amr.cxIssue + amd.cxIssue;
+      const totDrop = amr.otherDropOffs + amd.otherDropOffs;
+      const totFillPct = totSlots > 0 ? Math.round((totMs / totSlots) * 100) : 0;
+      const totAdhPct = totMdPlan > 0 ? Math.round((totMdDone / totMdPlan) * 100) : 0;
+      const totMsToMdPct = totMs > 0 ? Math.round((totMdDone / totMs) * 100) : 0;
+      const totD1Ms = amr.d1Ms + amd.d1Ms;
+      const totD1Gap = totD1Ms - (amr.nextTargetMs + amd.nextTargetMs);
+
+      const combinedRow = `
+        <tr class="${activeFilter !== 'all' ? 'hidden' : ''} bg-slate-50 font-bold border-t-2 border-slate-200 text-slate-900">
+          <td class="py-2.5 px-3 font-extrabold text-slate-900 whitespace-nowrap">Combined Total</td>
+          <td class="py-2.5 px-2 text-right">${totSlots}</td>
+          <td class="py-2.5 px-2 text-right text-indigo-700">${totMs} <span class="text-[10px] text-slate-500 font-normal">(${totFillPct}%)</span></td>
+          <td class="py-2.5 px-2 text-right text-slate-500 font-semibold">${totTargetMs}</td>
+          <td class="py-2.5 px-2 text-right">${totMdPlan}</td>
+          <td class="py-2.5 px-2 text-right font-extrabold">${totMdDone} <span class="text-[10px] text-slate-500 font-normal">(${totAdhPct}%)</span></td>
+          <td class="py-2.5 px-2 text-right text-slate-500 font-semibold">${totTargetMd}</td>
+          <td class="py-2.5 px-2 text-right">${formatSigned(totMdVar)}</td>
+          <td class="py-2.5 px-2 text-right text-amber-700">${totNm}</td>
+          <td class="py-2.5 px-2 text-right text-purple-700">${totCx}</td>
+          <td class="py-2.5 px-2 text-right text-rose-600">${totDrop}</td>
+          <td class="py-2.5 px-2 text-right text-emerald-700 font-extrabold">${totMsToMdPct}%</td>
+          <td class="py-2.5 px-2 text-right font-extrabold">${totD1Ms}</td>
+          <td class="py-2.5 px-3 text-right">${formatSigned(totD1Gap)}</td>
+        </tr>
+      `;
+
+      tbody.innerHTML =
+        buildRow(amr, activeFilter === 'ahmedabad') +
+        buildRow(amd, activeFilter === 'amravati') +
+        combinedRow;
+    }
+
+    /**
+     * Toggle Collapsible Input Studio Panel
+     */
+    function toggleInputStudio(forceState) {
+      isStudioOpen = typeof forceState === 'boolean' ? forceState : !isStudioOpen;
+      const panel = document.getElementById('input-studio-panel');
+      const label = document.getElementById('toggle-studio-label');
+      if (isStudioOpen) {
+        panel.classList.remove('hidden');
+        label.textContent = 'Hide Daily Numbers';
+      } else {
+        panel.classList.add('hidden');
+        label.textContent = 'Edit Daily Numbers';
+      }
+    }
+
+    /**
+     * Filter View Tabs: 'all' | 'amravati' | 'ahmedabad'
+     */
+    function setClusterFilter(filter) {
+      activeFilter = filter;
+      document.querySelectorAll('.filter-tab').forEach(btn => {
+        btn.classList.remove('bg-white', 'text-slate-900', 'font-semibold', 'shadow-2xs');
+        btn.classList.add('text-slate-600', 'font-medium');
+      });
+      const activeBtn = document.getElementById(`tab-${filter}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-600', 'font-medium');
+        activeBtn.classList.add('bg-white', 'text-slate-900', 'font-semibold', 'shadow-2xs');
+      }
+      renderDashboard();
+    }
+
+    /**
+     * Toggle Snapshot Mode: Hides Top Control Bar & Input Studio cleanly
+     */
+    function toggleSnapshotMode(enable) {
+      isSnapshotMode = enable;
+      const topBar = document.getElementById('top-control-bar');
+      const studioPanel = document.getElementById('input-studio-panel');
+      const exitBtn = document.getElementById('exit-snapshot-btn');
+      const workspace = document.getElementById('workspace-container');
+
+      if (enable) {
+        topBar.classList.add('hidden');
+        studioPanel.classList.add('hidden');
+        exitBtn.classList.remove('hidden');
+        exitBtn.classList.add('inline-flex');
+        workspace.classList.remove('space-y-3.5');
+        showToast('Snapshot Mode active — UI controls hidden for clean screenshot.');
+      } else {
+        topBar.classList.remove('hidden');
+        if (isStudioOpen) studioPanel.classList.remove('hidden');
+        exitBtn.classList.add('hidden');
+        exitBtn.classList.remove('inline-flex');
+        workspace.classList.add('space-y-3.5');
+      }
+    }
+
+    /**
+     * Capture #snapshot-report at 2x resolution via html2canvas and download PNG
+     */
+    async function exportDashboardPNG() {
+      const target = document.getElementById('snapshot-report');
+      const btn = document.getElementById('download-png-btn');
+      const btnLabel = document.getElementById('download-btn-label');
+
+      if (!target || typeof html2canvas === 'undefined') {
+        showToast('Snapshot engine is still loading—please retry in a second.');
+        return;
+      }
+
+      try {
+        btn.disabled = true;
+        btn.classList.add('opacity-75', 'cursor-wait');
+        btnLabel.textContent = 'Generating PNG...';
+
+        await new Promise(resolve => setTimeout(resolve, 60));
+
+        const canvas = await html2canvas(target, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#f1f5f9',
+          logging: false
+        });
+
+        const safeDate = appState.reportDate || new Date().toISOString().slice(0, 10);
+        const fileName = `Cluster_RCA_Report_${safeDate}.png`;
+
+        const link = document.createElement('a');
+        link.download = fileName;
+        link.href = canvas.toDataURL('image/png');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        showToast(`Downloaded ${fileName}`);
+      } catch (err) {
+        console.error('PNG Export error:', err);
+        showToast('PNG export encountered an error. Try Snapshot Mode + OS screenshot.');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-75', 'cursor-wait');
+        btnLabel.textContent = 'Download PNG Snapshot';
+      }
+    }
+
+    /**
+     * Strip HTML tags cleanly for plain-text clipboard RCA summary
+     */
+    function stripHTML(html) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      return tmp.textContent || tmp.innerText || '';
+    }
+
+    /**
+     * Copy formatted Daily Summary & Auto-RCA to Clipboard
+     */
+    function copyTextRCA() {
+      const amr = analyzeCluster('amravati');
+      const amd = analyzeCluster('ahmedabad');
+      const dateLabel = formatDisplayDate(appState.reportDate);
+      const planLabel = appState.planMode === 'weekday' ? 'Weekday Plan' : (appState.planMode === 'weekend' ? 'Weekend Plan' : 'Custom Plan');
+
+      const formatClusterBlock = (c) => {
+        const bullets = c.rcaBullets.map(b => `  • ${b.title}: ${stripHTML(b.text)}`).join('\n');
+        const noteLine = c.note && c.note.trim() ? `  • Field Note: "${c.note.trim()}"\n` : '';
+        return [
+          `*${c.name.toUpperCase()} CLUSTER* [${c.statusLabel.toUpperCase()}]`,
+          `  Slots: ${c.slots} | MS Fulfilment: ${c.ms} (Target: ${c.targetMs}) | MD Planned: ${c.mdPlanned} | MD Done: ${c.mdDone} (Target: ${c.targetMd})`,
+          `  Variance: ${c.mdVarianceVsPlan >= 0 ? '+' : ''}${c.mdVarianceVsPlan} vs Plan | Not Marked: ${c.notMarked} | CX Issue: ${c.cxIssue} | Other Drop-offs: ${c.otherDropOffs}`,
+          `  MS to MD %: ${c.msToMdPct}% | D+1 MS Pipeline: ${c.d1Ms} (D+1 Gap: ${c.d1Gap >= 0 ? '+' : ''}${c.d1Gap} vs ${c.nextTargetMs} ${c.d1ShiftLabel} Target)`,
+          `  RCA Summary:`,
+          bullets,
+          noteLine.trimEnd()
+        ].filter(Boolean).join('\n');
+      };
+
+      const lines = [
+        `📊 *DAILY CLUSTER OPERATIONS & RCA REPORT* — ${dateLabel} (${planLabel})`,
+        `Combined: Slots ${amr.slots + amd.slots} | MS ${amr.ms + amd.ms}/${amr.targetMs + amd.targetMs} | MD Done ${amr.mdDone + amd.mdDone}/${amr.mdPlanned + amd.mdPlanned} (Target ${amr.targetMd + amd.targetMd}) | D+1 MS ${amr.d1Ms + amd.d1Ms}`,
+        ``,
+        formatClusterBlock(amr),
+        ``,
+        formatClusterBlock(amd)
+      ];
+
+      const textOutput = lines.join('\n');
+
+      // Fallback-safe copy mechanism for iFrames & modern browsers
+      const fallbackCopy = () => {
+        const ta = document.createElement('textarea');
+        ta.value = textOutput;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Copied! Formatted Daily RCA copied to clipboard.');
+        } catch (e) {
+          showToast('Unable to copy automatically.');
+        }
+        document.body.removeChild(ta);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(textOutput)
+          .then(() => showToast('Copied! Formatted Daily RCA copied to clipboard.'))
+          .catch(() => fallbackCopy());
+      } else {
+        fallbackCopy();
+      }
+    }
+
+    /**
+     * Show non-intrusive toast message
+     */
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('crm-toast');
+      const msgEl = document.getElementById('crm-toast-msg');
+      if (!toast || !msgEl) return;
+
+      msgEl.textContent = msg;
+      toast.classList.remove('hidden');
+      void toast.offsetWidth;
+      toast.classList.remove('translate-y-2', 'opacity-0');
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.classList.add('hidden'), 300);
+      }, 3000);
+    }
+
+    // Initialize inputs and render initial dashboard on load
+    window.addEventListener('DOMContentLoaded', () => {
+      syncInputsFromState();
+      toggleInputStudio(true); // Open by default so user can immediately type numbers
+      renderDashboard();
+    });
+  </script>
+</body>
+</html>
